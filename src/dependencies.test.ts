@@ -4,17 +4,41 @@ import { globSync } from 'glob'
 
 const root = resolve(__dirname, '..')
 
-test('the lockfile excludes minimatch affected by GHSA-g3hv-75wg-m249', () => {
+function lockedVersions (pkg: string): number[][] {
   const lock = JSON.parse(readFileSync(resolve(root, 'package-lock.json'), 'utf8'))
-  const versions = Object.entries(lock.packages)
-    .filter(([name]) => name.endsWith('/minimatch'))
-    .map(([, entry]) => (entry as { version: string }).version)
+  return Object.entries(lock.packages)
+    .filter(([name]) => name.endsWith(`node_modules/${pkg}`))
+    .map(([, entry]) => (entry as { version: string }).version.split('.').map(Number))
+}
+
+function atLeast (version: number[], minimum: number[]): boolean {
+  for (let i = 0; i < minimum.length; i++) {
+    if (version[i] !== minimum[i]) return version[i] > minimum[i]
+  }
+  return true
+}
+
+test('the lockfile excludes minimatch affected by GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4', () => {
+  const versions = lockedVersions('minimatch')
 
   expect(versions.length).toBeGreaterThan(0)
   for (const version of versions) {
-    const major = Number(version.split('.')[0])
-    expect(major < 7 || major >= 11).toBe(true)
-    expect(version).not.toBe('11.0.0')
+    expect(version[0] < 7 || atLeast(version, [11, 0, 8])).toBe(true)
+  }
+})
+
+test('the lockfile excludes glob affected by GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c', () => {
+  const versions = lockedVersions('glob')
+
+  expect(versions.length).toBeGreaterThan(0)
+  for (const version of versions) {
+    expect(atLeast(version, [14, 0, 6])).toBe(true)
+  }
+})
+
+test('the lockfile excludes semver 6 affected by GHSA-c2qf-rxjj-qqgw', () => {
+  for (const version of lockedVersions('semver').filter(([major]) => major === 6)) {
+    expect(atLeast(version, [6, 3, 1])).toBe(true)
   }
 })
 
