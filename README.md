@@ -14,7 +14,7 @@ Extract information about the dependencies being updated by a Dependabot-generat
 
 ## Usage instructions
 
-Create a workflow file that contains a step that uses: `dependabot/fetch-metadata@v2`, e.g.
+Create a workflow file that contains a step that uses: `dependabot/fetch-metadata@v3`, e.g.
 
 ```yaml
 # .github/workflows/dependabot-prs.yml
@@ -29,7 +29,7 @@ jobs:
     steps:
     - name: Fetch Dependabot metadata
       id: dependabot-metadata
-      uses: dependabot/fetch-metadata@v2
+      uses: dependabot/fetch-metadata@v3
       with:
         alert-lookup: true
         compat-lookup: true
@@ -90,8 +90,14 @@ Subsequent actions will have access to the following outputs:
 - `steps.dependabot-metadata.outputs.dependency-group`
   - The dependency group that the PR is associated with (otherwise it is an empty string).
 
+When comparable versions in the commit's YAML metadata and `Updates` lines disagree, the action emits a warning.
+It still uses the YAML version and does not stop the workflow; check the PR diff before using the affected outputs.
+
 **Note:** By default, these outputs will only be populated if the target Pull Request was opened by Dependabot and contains
 **only** Dependabot-created commits. To override, see `skip-commit-verification` / `skip-verification`.
+
+Custom branch prefixes are supported for conventional `PREFIX/ECOSYSTEM/...` branch names using `/` as the separator.
+Custom templates and custom prefixes combined with alternate separators are not supported.
 
 This metadata can be used along with Action's [expression syntax](https://docs.github.com/en/actions/reference/context-and-expression-syntax-for-github-actions#functions) and the [GitHub CLI](https://github.com/cli/cli) to create
 useful automation for your Dependabot PRs.
@@ -124,7 +130,7 @@ jobs:
     steps:
       - name: Dependabot metadata
         id: dependabot-metadata
-        uses: dependabot/fetch-metadata@v2
+        uses: dependabot/fetch-metadata@v3
       - uses: actions/checkout@v4
       - name: Approve a PR if not already approved
         run: |
@@ -158,7 +164,7 @@ jobs:
     steps:
       - name: Dependabot metadata
         id: dependabot-metadata
-        uses: dependabot/fetch-metadata@v2
+        uses: dependabot/fetch-metadata@v3
       - name: Enable auto-merge for Dependabot PRs
         if: ${{contains(steps.dependabot-metadata.outputs.dependency-names, 'rails') && steps.dependabot-metadata.outputs.update-type == 'version-update:semver-patch'}}
         run: gh pr merge --auto --merge "${{github.event.pull_request.html_url}}"
@@ -186,7 +192,7 @@ jobs:
     steps:
       - name: Dependabot metadata
         id: dependabot-metadata
-        uses: dependabot/fetch-metadata@v2
+        uses: dependabot/fetch-metadata@v3
       - name: Add a label for all production dependencies
         if: ${{ steps.dependabot-metadata.outputs.dependency-type == 'direct:production' }}
         run: gh pr edit "${{github.event.pull_request.html_url}}" --add-label "production"
@@ -222,7 +228,7 @@ jobs:
 
       - name: Dependabot metadata
         id: dependabot-metadata
-        uses: dependabot/fetch-metadata@v2
+        uses: dependabot/fetch-metadata@v3
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           alert-lookup: true

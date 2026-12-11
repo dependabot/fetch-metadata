@@ -24,18 +24,18 @@ jobs:
     steps:
       - name: Generate token
         id: generate_token
-        uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.FETCH_METADATA_ACTION_AUTOMATION_APP_ID }}
           private-key: ${{ secrets.FETCH_METADATA_ACTION_AUTOMATION_PRIVATE_KEY }}
 
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # Ensure we start from main in case the workflow is run from a branch
           ref: "main"
           token: ${{ steps.generate_token.outputs.token }}
 
-      - uses: actions/setup-node@v6 # bin/bump-version needs npm
+      - uses: actions/setup-node@v7 # bin/bump-version needs npm
         with:
           node-version-file: .nvmrc
           cache: 'npm'
