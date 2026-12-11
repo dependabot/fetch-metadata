@@ -18,12 +18,12 @@ function atLeast (version: number[], minimum: number[]): boolean {
   return true
 }
 
-test('the lockfile excludes minimatch affected by GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4', () => {
+test('the lockfile excludes minimatch affected by GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and GHSA-3924-r96c-gp9w', () => {
   const versions = lockedVersions('minimatch')
 
   expect(versions.length).toBeGreaterThan(0)
   for (const version of versions) {
-    expect(version[0] < 7 || atLeast(version, [11, 0, 8])).toBe(true)
+    expect(version[0] < 7 || atLeast(version, [11, 0, 10])).toBe(true)
   }
 })
 

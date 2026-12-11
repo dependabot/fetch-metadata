@@ -30,7 +30,7 @@
   },
   "overrides": {
     "glob@10 || 13": "14.0.6",
-    "minimatch@>=9 <12": "11.0.8"
+    "minimatch@>=9 <12": "11.0.10"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
