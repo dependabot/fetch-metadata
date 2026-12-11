@@ -248,8 +248,6 @@ jobs:
       pull-requests: read
 
     steps:
-      - uses: actions/checkout@v6
-
       - name: Dependabot metadata
         id: metadata
         uses: dependabot/fetch-metadata@v2
