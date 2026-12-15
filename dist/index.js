@@ -32080,7 +32080,7 @@ function branchNameToDirectoryName(chunks, delimiter, updatedDependencies, depen
 }
 async function parse3(commitMessage, body, branchName, mainBranch, lookup, getScore, title) {
   const updateRegex = /\b[Uu]pdate .* requirement from \S*? ?(?<from>v?\d\S*) to \S*? ?(?<to>v?\d\S*)/;
-  const bumpFragment = commitMessage.match(/^Bumps .* from (?<from>v?\d[^ ]*) to (?<to>v?\d[^ ]*)\.$/m);
+  const bumpFragment = commitMessage.match(/^Bumps .* from (?<from>v?\d[^ ]*) to (?<to>v?\d[^ ]*)\.(?: This release includes the previously tagged commit\.)?$/m);
   const updateFragment = commitMessage.split("\n")[0].match(updateRegex);
   const titleUpdateFragment = !bumpFragment && !updateFragment && title ? title.match(updateRegex) : null;
   const yamlFragment = commitMessage.match(/^-{3}\n(?<dependencies>[\S|\s]*?)\n^\.{3}\n/m);
