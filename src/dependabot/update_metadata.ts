@@ -69,7 +69,9 @@ function branchNameToDirectoryName (chunks: string[], delimiter: string, updated
 
 export async function parse (commitMessage: string, body: string, branchName: string, mainBranch: string, lookup?: alertLookup, getScore?: scoreLookup, title?: string): Promise<Array<updatedDependency>> {
   const updateRegex = /\b[Uu]pdate .* requirement from \S*? ?(?<from>v?\d\S*) to \S*? ?(?<to>v?\d\S*)/
-  const bumpFragment = commitMessage.match(/^Bumps .* from (?<from>v?\d[^ ]*) to (?<to>v?\d[^ ]*)\.$/m)
+  // Dependabot Core appends the ref-to-release note on the same line as the version bump.
+  // https://github.com/dependabot/dependabot-core/blob/cb1418489d6846b81c31a067d8052c07702f5eaf/common/lib/dependabot/pull_request_creator/message_builder.rb#L458-L460
+  const bumpFragment = commitMessage.match(/^Bumps .* from (?<from>v?\d[^ ]*) to (?<to>v?\d[^ ]*)\.(?: This release includes the previously tagged commit\.)?$/m)
   const updateFragment = commitMessage.split('\n')[0].match(updateRegex)
   const titleUpdateFragment = (!bumpFragment && !updateFragment && title) ? title.match(updateRegex) : null
   const yamlFragment = commitMessage.match(/^-{3}\n(?<dependencies>[\S|\s]*?)\n^\.{3}\n/m)

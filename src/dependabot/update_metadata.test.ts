@@ -143,6 +143,32 @@ test('it returns the updated dependency information when there is a yaml fragmen
   expect(updatedDependencies[0].dependencyGroup).toEqual('')
 })
 
+test.each([
+  ['This release includes the previously tagged commit.', '0.13.9', 'version-update:semver-patch'],
+  ['Unrecognized trailing text.', '', '']
+])('it parses pre-commit bump metadata with the suffix %s', async (suffix, prevVersion, updateType) => {
+  const repo = 'https://github.com/astral-sh/uv-pre-commit'
+  const commitMessage = `Bump ${repo} from 0.13.9 to 0.13.10
+
+Bumps [${repo}](${repo}) from 0.13.9 to 0.13.10. ${suffix}
+- [Release notes](${repo}/releases)
+
+---
+updated-dependencies:
+- dependency-name: ${repo}
+  dependency-version: 0.13.10
+  dependency-type: direct:production
+...
+`
+
+  const updatedDependencies = await updateMetadata.parse(
+    commitMessage, '', 'dependabot/pre_commit/https-github.com-astral-sh-uv-pre-commit-0.13.10', 'main'
+  )
+
+  expect(updatedDependencies).toHaveLength(1)
+  expect(updatedDependencies[0]).toMatchObject({ prevVersion, newVersion: '0.13.10', updateType })
+})
+
 test('it supports multiple dependencies within a single fragment', async () => {
   const commitMessage =
     'Bumps [coffee-rails](https://github.com/rails/coffee-rails) from 4.0.1 to 4.2.2.\n' +
