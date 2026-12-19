@@ -1,3 +1,4 @@
+import { changeLocations } from './dependabot/change_locations'
 import * as core from '@actions/core'
 import * as github from '@actions/github'
 import { RequestError } from '@octokit/request-error'
@@ -39,6 +40,16 @@ export async function run (): Promise<void> {
       const updatedDependencies = await updateMetadata.parse(commitMessage, body, branchNames.headName, branchNames.baseName, alertLookup, scoreLookup, title)
 
       if (updatedDependencies.length > 0) {
+        if (core.getBooleanInput('change-lookup')) {
+          const pr = github.context.payload.pull_request
+          if (!pr?.base?.sha || !pr.head?.sha) throw new Error('Missing comparison SHAs for change-lookup')
+          const { data } = await githubClient.rest.repos.compareCommitsWithBasehead({
+            ...github.context.repo,
+            basehead: `${pr.base.sha}...${pr.head.sha}`,
+            per_page: 1
+          })
+          core.setOutput('change-locations-json', changeLocations(data.files ?? []))
+        }
         output.set(updatedDependencies)
       } else {
         core.setFailed('PR does not contain metadata, nothing to do.')

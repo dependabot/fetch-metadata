@@ -46,6 +46,8 @@ Supported inputs are:
   - If `true`, then populate the `alert-state`, `ghsa-id` and `cvss` outputs.
   - Defaults to `false`
   - Note: the `github-token` field must be set to a [personal access token (PAT)](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token) or an [installation access token (App Token)](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app). For more details, see [this](#use-with-app-token)
+- `change-lookup` (boolean)
+  - If `true`, make one read of the comparison between the event base and head SHAs for review links. Requires `contents: read`. Defaults to `false`.
 - `compat-lookup` (boolean)
   - If `true`, then populate the `compatibility-score` output.
   - Defaults to `false`
@@ -65,6 +67,9 @@ Subsequent actions will have access to the following outputs:
   - The type of dependency has determined this PR to be.  Possible values are: `direct:production`, `direct:development` and `indirect`.  See [the `allow` documentation](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference#dependency-type-allow) for descriptions of each.
 - `steps.dependabot-metadata.outputs.update-type`
   - The highest semver change being made by this PR, e.g. `version-update:semver-major`. For all possible values, see [the `ignore` documentation](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference#ignore--).
+- `steps.dependabot-metadata.outputs.change-locations-json`
+  - With `change-lookup: true`, a preview such as `[{"path":"package.json","line":12}]` for linking reviewers to the first added line in each changed file on the PR head. Use one-based lines and treat paths as untrusted data.
+  - Only the first 50 files with visible additions in GitHub's comparison are included. Missing and truncated patches can omit locations. This describes the whole PR and does not assign files to individual dependencies. Never rely on this preview for approval decisions.
 - `steps.dependabot-metadata.outputs.updated-dependencies-json`
   - A JSON string containing the full information about each updated Dependency.
 - `steps.dependabot-metadata.outputs.directory`
