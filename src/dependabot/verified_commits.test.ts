@@ -281,6 +281,40 @@ test('it returns default if it does not match the name', async () => {
   expect(await getAlert('coffee', '4.0.1', '/', mockGitHubClient, mockGitHubPullContext())).toEqual({ alertState: '', cvss: 0, ghsaId: '' })
 })
 
+// npm ecosystem returns vulnerableRequirements without "= " prefix
+const responseNpmFormat = {
+  data: {
+    repository: {
+      vulnerabilityAlerts: {
+        nodes: [
+          {
+            vulnerableManifestFilename: 'package-lock.json',
+            vulnerableManifestPath: 'src/my-app/package-lock.json',
+            vulnerableRequirements: '4.0.1',
+            state: 'OPEN',
+            securityVulnerability: { package: { name: 'hono' } },
+            securityAdvisory: { cvss: { score: 5.3 }, ghsaId: 'GHSA-test-npm' }
+          }
+        ]
+      }
+    }
+  }
+}
+
+test('it matches alerts where vulnerableRequirements has no "= " prefix (npm ecosystem)', async () => {
+  nock('https://api.github.com').post('/graphql', query)
+    .reply(200, responseNpmFormat)
+
+  expect(await getAlert('hono', '4.0.1', '/src/my-app', mockGitHubClient, mockGitHubPullContext())).toEqual({ alertState: 'OPEN', cvss: 5.3, ghsaId: 'GHSA-test-npm' })
+})
+
+test('it does not match alerts where vulnerableRequirements has no "= " prefix but version differs', async () => {
+  nock('https://api.github.com').post('/graphql', query)
+    .reply(200, responseNpmFormat)
+
+  expect(await getAlert('hono', '4.0.2', '/src/my-app', mockGitHubClient, mockGitHubPullContext())).toEqual({ alertState: '', cvss: 0, ghsaId: '' })
+})
+
 test('trimSlashes should only trim slashes from both ends', () => {
   expect(trimSlashes('')).toEqual('')
   expect(trimSlashes('///')).toEqual('')
