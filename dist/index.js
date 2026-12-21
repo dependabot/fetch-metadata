@@ -32030,7 +32030,7 @@ async function getAlert(name, version, directory, client, context3) {
        }
      }`);
   const nodes = alerts?.repository?.vulnerabilityAlerts?.nodes;
-  const found = nodes.find((a) => (version === "" || a.vulnerableRequirements === `= ${version}`) && trimSlashes(a.vulnerableManifestPath) === trimSlashes(`${directory}/${a.vulnerableManifestFilename}`) && a.securityVulnerability.package.name === name);
+  const found = nodes.find((a) => (version === "" || a.vulnerableRequirements === `= ${version}` || a.vulnerableRequirements === version) && trimSlashes(a.vulnerableManifestPath) === trimSlashes(`${directory}/${a.vulnerableManifestFilename}`) && a.securityVulnerability.package.name === name);
   return {
     alertState: found?.state ?? "",
     ghsaId: found?.securityAdvisory.ghsaId ?? "",
