@@ -32008,33 +32008,73 @@ async function getMessage(client, context3, skipCommitVerification = false, skip
   }
   return commit.message;
 }
-async function getAlert(name, version, directory, client, context3) {
-  const alerts = await client.graphql(`
-     {
-       repository(owner: "${context3.repo.owner}", name: "${context3.repo.repo}") { 
-         vulnerabilityAlerts(first: 100) {
-           nodes {
-             vulnerableManifestFilename
-             vulnerableManifestPath
-             vulnerableRequirements
-             state
-             securityVulnerability { 
-               package { name } 
-             }
-             securityAdvisory { 
+function createFetchVulnerabilityAlertsQuery(repoOwner, repoName, nResults = 100, endCursor) {
+  const first = nResults < 1 || nResults > 100 ? 100 : nResults;
+  return `
+    {
+      repository(owner: "${repoOwner}", name: "${repoName}") {
+        vulnerabilityAlerts(first: ${first} ${endCursor ? ', after: "' + endCursor + '"' : ""}) {
+          nodes {
+            vulnerableManifestFilename
+            vulnerableManifestPath
+            vulnerableRequirements
+            state
+            securityVulnerability {
+              package { name }
+            }
+            securityAdvisory {
               cvss { score }
-              ghsaId 
-             }
-           }
-         }
-       }
-     }`);
-  const nodes = alerts?.repository?.vulnerabilityAlerts?.nodes;
-  const found = nodes.find((a) => (version === "" || a.vulnerableRequirements === `= ${version}`) && trimSlashes(a.vulnerableManifestPath) === trimSlashes(`${directory}/${a.vulnerableManifestFilename}`) && a.securityVulnerability.package.name === name);
-  return {
-    alertState: found?.state ?? "",
-    ghsaId: found?.securityAdvisory.ghsaId ?? "",
-    cvss: found?.securityAdvisory.cvss.score ?? 0
+              ghsaId
+            }
+          }
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+        }
+      }
+    }`;
+}
+function createAlertLookup(client, context3, fetchDepth = 0) {
+  const pages = /* @__PURE__ */ new Map();
+  return async (name, version, directory) => {
+    const { owner, repo } = context3.repo;
+    let fetchedResults = 0;
+    let endCursor;
+    while (true) {
+      const query = createFetchVulnerabilityAlertsQuery(owner, repo, fetchDepth - fetchedResults, endCursor);
+      let page = pages.get(query);
+      if (!page) {
+        debug(`Fetching vulnerability alerts for cursor ${endCursor ?? "start"}`);
+        page = client.graphql(query);
+        pages.set(query, page);
+      }
+      const { nodes, pageInfo } = (await page).repository.vulnerabilityAlerts;
+      const found = nodes.find(
+        (alert) => (version === "" || alert.vulnerableRequirements === version || alert.vulnerableRequirements === `= ${version}`) && trimSlashes(alert.vulnerableManifestPath) === trimSlashes(`${directory}/${alert.vulnerableManifestFilename}`) && alert.securityVulnerability.package.name === name
+      );
+      if (found) {
+        debug("Found matching vulnerability alert");
+        return {
+          alertState: found.state ?? "",
+          ghsaId: found.securityAdvisory.ghsaId ?? "",
+          cvss: found.securityAdvisory.cvss.score ?? 0
+        };
+      }
+      if (!pageInfo.hasNextPage) break;
+      fetchedResults += nodes.length;
+      if (fetchDepth > 0 && fetchedResults >= fetchDepth) {
+        warning("Query has more results, but reached number of max results configured via fetch-depth");
+        break;
+      }
+      endCursor = pageInfo.endCursor;
+      if (!endCursor) {
+        warning("pageInfo.hasNextPage is true, but endCursor is missing; stopping pagination to avoid infinite loop");
+        break;
+      }
+    }
+    debug("Did not find matching vulnerability alert");
+    return { alertState: "", ghsaId: "", cvss: 0 };
   };
 }
 function trimSlashes(value) {
@@ -32267,6 +32307,15 @@ function getTitle(context3) {
   const { pull_request: pr } = context3.payload;
   return pr?.title || "";
 }
+function getFetchDepth() {
+  const input = process.env["INPUT_FETCH-DEPTH"]?.trim();
+  if (input === void 0) return 0;
+  const depth = Number(input);
+  if (!/^[+-]?\d+$/.test(input) || !Number.isSafeInteger(depth)) {
+    throw new Error("fetch-depth must be a safe integer (0 or negative means unlimited).");
+  }
+  return depth;
+}
 
 // src/main.ts
 async function run() {
@@ -32283,10 +32332,7 @@ async function run() {
     const branchNames = getBranchNames(context2);
     const body = getBody(context2);
     const title = getTitle(context2);
-    let alertLookup;
-    if (getInput("alert-lookup")) {
-      alertLookup = (name, version, directory) => getAlert(name, version, directory, githubClient, context2);
-    }
+    const alertLookup = getInput("alert-lookup") ? createAlertLookup(githubClient, context2, getFetchDepth()) : void 0;
     const scoreLookup = getInput("compat-lookup") ? getCompatibility : void 0;
     if (commitMessage) {
       info("Parsing Dependabot metadata");

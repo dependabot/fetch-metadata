@@ -29,3 +29,14 @@ export function getTitle (context: Context): string {
   const { pull_request: pr } = context.payload
   return pr?.title || ''
 }
+
+export function getFetchDepth (): number {
+  const input = process.env['INPUT_FETCH-DEPTH']?.trim()
+  if (input === undefined) return 0
+
+  const depth = Number(input)
+  if (!/^[+-]?\d+$/.test(input) || !Number.isSafeInteger(depth)) {
+    throw new Error('fetch-depth must be a safe integer (0 or negative means unlimited).')
+  }
+  return depth
+}

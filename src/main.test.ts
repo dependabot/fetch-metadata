@@ -37,12 +37,12 @@ test('it early exits with an error if github-token is not set', async () => {
   )
    
   expect(dependabotCommits.getMessage).not.toHaveBeenCalled
-  expect(dependabotCommits.getAlert).not.toHaveBeenCalled
+  expect(dependabotCommits.createAlertLookup).not.toHaveBeenCalled
    
 })
 
 test('it does nothing if the PR is not verified as from Dependabot', async () => {
-  jest.spyOn(core, 'getInput').mockReturnValue('mock-token')
+  jest.spyOn(core, 'getInput').mockImplementation(name => name === 'github-token' ? 'mock-token' : '')
   jest.spyOn(util, 'getBranchNames').mockReturnValue({ headName: 'dependabot|nuget|feature1', baseName: 'main' })
   jest.spyOn(dependabotCommits, 'getMessage').mockImplementation(jest.fn(
     () => Promise.resolve(false)
@@ -54,12 +54,12 @@ test('it does nothing if the PR is not verified as from Dependabot', async () =>
     expect.stringContaining('PR is not from Dependabot, nothing to do.')
   )
    
-  expect(dependabotCommits.getAlert).not.toHaveBeenCalled
+  expect(dependabotCommits.createAlertLookup).not.toHaveBeenCalled
    
 })
 
 test('it does nothing if there is no metadata in the commit', async () => {
-  jest.spyOn(core, 'getInput').mockReturnValue('mock-token')
+  jest.spyOn(core, 'getInput').mockImplementation(name => name === 'github-token' ? 'mock-token' : '')
   jest.spyOn(util, 'getBranchNames').mockReturnValue({ headName: 'dependabot|nuget|feature1', baseName: 'main' })
   jest.spyOn(dependabotCommits, 'getMessage').mockImplementation(jest.fn(
     () => Promise.resolve('Just a commit message, nothing to see here.')
@@ -71,9 +71,39 @@ test('it does nothing if there is no metadata in the commit', async () => {
     expect.stringContaining('PR does not contain metadata, nothing to do.')
   )
    
-  expect(dependabotCommits.getAlert).not.toHaveBeenCalled
+  expect(dependabotCommits.createAlertLookup).not.toHaveBeenCalled
    
 })
+
+test.each(['', ' ', '0.5', '1e3', '3alerts', 'garbage', '9007199254740992'])(
+  'it fails the action for invalid fetch-depth %j',
+  async depth => {
+    jest.replaceProperty(process, 'env', { ...process.env, 'INPUT_FETCH-DEPTH': depth })
+    jest.spyOn(core, 'getInput').mockImplementation(name => ({
+      'github-token': 'mock-token',
+      'alert-lookup': 'true'
+    })[name] ?? '')
+    jest.spyOn(dependabotCommits, 'getMessage').mockResolvedValue(false)
+    const createAlertLookup = jest.spyOn(dependabotCommits, 'createAlertLookup')
+
+    await run()
+
+    expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining('fetch-depth must be a safe integer'))
+    expect(createAlertLookup).not.toHaveBeenCalled()
+  }
+)
+
+test.each([[undefined, 0], ['0', 0], [' -2 ', -2], ['+3', 3], ['9007199254740991', Number.MAX_SAFE_INTEGER]])(
+  'it accepts fetch-depth %j as %i',
+  (depth, expected) => {
+    const env = { ...process.env }
+    if (depth === undefined) delete env['INPUT_FETCH-DEPTH']
+    else env['INPUT_FETCH-DEPTH'] = depth
+    jest.replaceProperty(process, 'env', env)
+
+    expect(util.getFetchDepth()).toBe(expected)
+  }
+)
 
 test('it outputs verified metadata from a custom-prefix branch', async () => {
   const commitMessage = `Bumps the dependencies group with 1 update.
@@ -170,9 +200,7 @@ test('it sets the updated dependency as an output for subsequent actions when gi
   jest.spyOn(dependabotCommits, 'getMessage').mockImplementation(jest.fn(
     () => Promise.resolve(mockCommitMessage)
   ))
-  jest.spyOn(dependabotCommits, 'getAlert').mockImplementation(jest.fn(
-    () => Promise.resolve(mockAlert)
-  ))
+  jest.spyOn(dependabotCommits, 'createAlertLookup').mockReturnValue(jest.fn().mockResolvedValue(mockAlert))
   jest.spyOn(dependabotCommits, 'getCompatibility').mockImplementation(jest.fn(
     () => Promise.resolve(34)
   ))
@@ -243,9 +271,7 @@ test('it sets the updated dependency as an output for subsequent actions when th
   jest.spyOn(dependabotCommits, 'getMessage').mockImplementation(jest.fn(
     () => Promise.resolve(mockCommitMessage)
   ))
-  jest.spyOn(dependabotCommits, 'getAlert').mockImplementation(jest.fn(
-    () => Promise.resolve(mockAlert)
-  ))
+  jest.spyOn(dependabotCommits, 'createAlertLookup').mockReturnValue(jest.fn().mockResolvedValue(mockAlert))
   jest.spyOn(dependabotCommits, 'getCompatibility').mockImplementation(jest.fn(
     () => Promise.resolve(34)
   ))
@@ -335,9 +361,7 @@ test('it supports returning information about grouped updates', async () => {
   jest.spyOn(dependabotCommits, 'getMessage').mockImplementation(jest.fn(
     () => Promise.resolve(mockCommitMessage)
   ))
-  jest.spyOn(dependabotCommits, 'getAlert').mockImplementation(jest.fn(
-    () => Promise.resolve(mockAlert)
-  ))
+  jest.spyOn(dependabotCommits, 'createAlertLookup').mockReturnValue(jest.fn().mockResolvedValue(mockAlert))
   jest.spyOn(dependabotCommits, 'getCompatibility').mockImplementation(jest.fn(
     () => Promise.resolve(34)
   ))
@@ -427,9 +451,7 @@ test('it sets the updated dependency as an output for subsequent actions when gi
   jest.spyOn(dependabotCommits, 'getMessage').mockImplementation(jest.fn(
     () => Promise.resolve(mockCommitMessage)
   ))
-  jest.spyOn(dependabotCommits, 'getAlert').mockImplementation(jest.fn(
-    () => Promise.resolve(mockAlert)
-  ))
+  jest.spyOn(dependabotCommits, 'createAlertLookup').mockReturnValue(jest.fn().mockResolvedValue(mockAlert))
   jest.spyOn(dependabotCommits, 'getCompatibility').mockImplementation(jest.fn(
     () => Promise.resolve(34)
   ))
@@ -505,9 +527,7 @@ test('if there are multiple dependencies, it summarizes them', async () => {
   jest.spyOn(dependabotCommits, 'getMessage').mockImplementation(jest.fn(
     () => Promise.resolve(mockCommitMessage)
   ))
-  jest.spyOn(dependabotCommits, 'getAlert').mockImplementation(jest.fn(
-    () => Promise.resolve(mockAlert)
-  ))
+  jest.spyOn(dependabotCommits, 'createAlertLookup').mockReturnValue(jest.fn().mockResolvedValue(mockAlert))
   jest.spyOn(dependabotCommits, 'getCompatibility').mockImplementation(jest.fn(
     () => Promise.resolve(34)
   ))
@@ -586,7 +606,7 @@ test('it sets the action to failed if there is an unexpected exception', async (
     expect.stringContaining('Something bad happened!')
   )
    
-  expect(dependabotCommits.getAlert).not.toHaveBeenCalled
+  expect(dependabotCommits.createAlertLookup).not.toHaveBeenCalled
    
 })
 
@@ -611,6 +631,6 @@ test('it sets the action to failed if there is a request error', async () => {
     expect.stringContaining('(500) Something bad happened!')
   )
    
-  expect(dependabotCommits.getAlert).not.toHaveBeenCalled
+  expect(dependabotCommits.createAlertLookup).not.toHaveBeenCalled
    
 })

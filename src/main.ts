@@ -26,10 +26,9 @@ export async function run (): Promise<void> {
     const branchNames = util.getBranchNames(github.context)
     const body = util.getBody(github.context)
     const title = util.getTitle(github.context)
-    let alertLookup: updateMetadata.alertLookup | undefined
-    if (core.getInput('alert-lookup')) {
-      alertLookup = (name, version, directory) => verifiedCommits.getAlert(name, version, directory, githubClient, github.context)
-    }
+    const alertLookup = core.getInput('alert-lookup')
+      ? verifiedCommits.createAlertLookup(githubClient, github.context, util.getFetchDepth())
+      : undefined
     const scoreLookup = core.getInput('compat-lookup') ? verifiedCommits.getCompatibility : undefined
 
     if (commitMessage) {
