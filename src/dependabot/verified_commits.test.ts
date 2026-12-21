@@ -2,13 +2,18 @@ import * as github from '@actions/github'
 import * as core from '@actions/core'
 import nock from 'nock'
 import { Context } from './github-context'
+import { parse } from './update_metadata'
 import {
-  getAlert,
+  createAlertLookup,
   getMessage,
   trimSlashes,
   getCompatibility,
   createFetchVulnerabilityAlertsQuery
 } from './verified_commits'
+
+function getAlert (name: string, version: string, directory: string, ...args: Parameters<typeof createAlertLookup>) {
+  return createAlertLookup(...args)(name, version, directory)
+}
 
 beforeAll(() => {
   nock.disableNetConnect()
@@ -500,6 +505,41 @@ const responseFetchAllPage2 = {
 
 const queryFetchAllPage3 = createGraphQlJsonBody(defaultAlertFetchDepth, responseFetchAllPage2.data.repository.vulnerabilityAlerts.pageInfo.endCursor)
 
+test('grouped lookups share each requested page and do not cache across runs', async () => {
+  const firstPage = createGraphQlJsonBody(2)
+  const secondPage = createGraphQlJsonBody(1, responseFetchAllPage1.data.repository.vulnerabilityAlerts.pageInfo.endCursor)
+  const requests = nock('https://api.github.com')
+    .post('/graphql', firstPage)
+    .reply(200, responseFetchAllPage1)
+    .post('/graphql', secondPage)
+    .reply(200, responseFetchAllPage2)
+  const context = mockGitHubPullContext()
+  const commit = `Bumps the dependencies group with 3 updates.
+
+---
+updated-dependencies:
+- dependency-name: lodash
+- dependency-name: js-yaml
+- dependency-name: unmatched
+...
+`
+
+  const lookup = createAlertLookup(mockGitHubClient, context, 2)
+  const dependencies = await parse(commit, '', 'dependabot/npm_and_yarn/dependencies', 'main', lookup)
+  expect(dependencies.map(({ dependencyName, ghsaId }) => [dependencyName, ghsaId])).toEqual([
+    ['lodash', 'GHSA-jf85-cpcp-j695'],
+    ['js-yaml', 'GHSA-8j8c-7jfh-h6hx'],
+    ['unmatched', '']
+  ])
+  expect(requests.isDone()).toBe(true)
+
+  const nextRun = nock('https://api.github.com')
+    .post('/graphql', firstPage)
+    .reply(200, responseFetchAllPage1)
+  expect(await createAlertLookup(mockGitHubClient, context, 2)('lodash', '', '/')).toMatchObject({ alertState: 'FIXED' })
+  expect(nextRun.isDone()).toBe(true)
+})
+
 test('fetch all vulnerability alert pages', async () => {
   const queryFetchAllPage1 = query
   const responseFetchAllPage3 = response
@@ -518,7 +558,8 @@ test('fetch all vulnerability alert pages', async () => {
       '4.0.1',
       '/wwwroot',
       mockGitHubClient,
-      mockGitHubPullContext()
+      mockGitHubPullContext(),
+      -1
     )
   ).toEqual({ alertState: 'DISMISSED', cvss: 4.5, ghsaId: 'FOO' })
 })

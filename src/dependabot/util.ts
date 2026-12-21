@@ -1,5 +1,4 @@
 import type { Context } from './github-context'
-import { getInput } from '@actions/core'
 
 export function parseNwo (nwo: string): {owner: string; repo: string} {
   const [owner, name] = nwo.split('/')
@@ -31,12 +30,13 @@ export function getTitle (context: Context): string {
   return pr?.title || ''
 }
 
-export function getNumberInput (inputName: string, defaultVal: number): number;
-export function getNumberInput (inputName: string, defaultVal?: number): number | undefined {
-  const inputStr = getInput(inputName)
-  let num = Number.parseInt(inputStr, 10)
-  if (Number.isNaN(num)) {
-    return defaultVal
+export function getFetchDepth (): number {
+  const input = process.env['INPUT_FETCH-DEPTH']?.trim()
+  if (input === undefined) return 0
+
+  const depth = Number(input)
+  if (!/^[+-]?\d+$/.test(input) || !Number.isSafeInteger(depth)) {
+    throw new Error('fetch-depth must be a safe integer (0 or negative means unlimited).')
   }
-  return num
+  return depth
 }

@@ -1,7 +1,7 @@
 import * as core from '@actions/core'
 import { GitHub } from '@actions/github/lib/utils'
 import type { Context } from './github-context'
-import type { dependencyAlert } from './update_metadata'
+import type { alertLookup } from './update_metadata'
 import https from 'https'
 
 const DEPENDABOT_LOGIN = 'dependabot[bot]'
@@ -124,79 +124,53 @@ export function createFetchVulnerabilityAlertsQuery(repoOwner: string, repoName:
     }`
 }
 
-type FindAlertFunction = (element: RepositoryVulnerabilityAlert) => boolean
+export function createAlertLookup (client: InstanceType<typeof GitHub>, context: Context, fetchDepth = 0): alertLookup {
+  const pages = new Map<string, Promise<RepositoryVulnerabilityAlertsResult>>()
 
-function createFindAlertFunction(name: string, version: string, directory: string): FindAlertFunction {
-  return function (repoAlert: RepositoryVulnerabilityAlert) {
-    return (
-      (version === "" || repoAlert.vulnerableRequirements === `${version}` || repoAlert.vulnerableRequirements === `= ${version}`) &&
-      trimSlashes(repoAlert.vulnerableManifestPath) === trimSlashes(`${directory}/${repoAlert.vulnerableManifestFilename}`) &&
-      repoAlert.securityVulnerability.package.name === name
-    )
-  }
-}
+  return async (name, version, directory) => {
+    const { owner, repo } = context.repo
+    let fetchedResults = 0
+    let endCursor: CursorValue
+    while (true) {
+      const query = createFetchVulnerabilityAlertsQuery(owner, repo, fetchDepth - fetchedResults, endCursor)
+      let page = pages.get(query)
+      if (!page) {
+        core.debug(`Fetching vulnerability alerts for cursor ${endCursor ?? 'start'}`)
+        page = client.graphql<RepositoryVulnerabilityAlertsResult>(query)
+        pages.set(query, page)
+      }
 
-async function fetchAndFilterVulnerabilityAlerts(
-    client: InstanceType<typeof GitHub>,
-    repoOwner: string,
-    repoName: string,
-    fetchDepth: number,
-    findFn: FindAlertFunction,
-    endCursor?: CursorValue
-): Promise<RepositoryVulnerabilityAlert | undefined> {
-  let fetchedResults = 0
-  while (true) {
-    core.debug(`Fetching vulnerability alerts for cursor ${endCursor ?? 'start'}`)
-    const query = createFetchVulnerabilityAlertsQuery(repoOwner, repoName, fetchDepth - fetchedResults, endCursor)
-    const result: RepositoryVulnerabilityAlertsResult = await client.graphql(query)
+      const { nodes, pageInfo } = (await page).repository.vulnerabilityAlerts
+      const found = nodes.find(alert =>
+        (version === '' || alert.vulnerableRequirements === version || alert.vulnerableRequirements === `= ${version}`) &&
+        trimSlashes(alert.vulnerableManifestPath) === trimSlashes(`${directory}/${alert.vulnerableManifestFilename}`) &&
+        alert.securityVulnerability.package.name === name
+      )
+      if (found) {
+        core.debug('Found matching vulnerability alert')
+        return {
+          alertState: found.state ?? '',
+          ghsaId: found.securityAdvisory.ghsaId ?? '',
+          cvss: found.securityAdvisory.cvss.score ?? 0
+        }
+      }
+      if (!pageInfo.hasNextPage) break
 
-    const vulnerabilityAlerts = result.repository.vulnerabilityAlerts
-    const nodes = vulnerabilityAlerts.nodes
-    const found = nodes.find(findFn)
+      fetchedResults += nodes.length
+      if (fetchDepth > 0 && fetchedResults >= fetchDepth) {
+        core.warning('Query has more results, but reached number of max results configured via fetch-depth')
+        break
+      }
 
-    if (found) {
-      return found
+      endCursor = pageInfo.endCursor
+      if (!endCursor) {
+        core.warning('pageInfo.hasNextPage is true, but endCursor is missing; stopping pagination to avoid infinite loop')
+        break
+      }
     }
-    const pageInfo = vulnerabilityAlerts.pageInfo
-    if (!pageInfo.hasNextPage) {
-      return undefined
-    }
 
-    fetchedResults += nodes.length
-    if (fetchDepth > 0 && fetchedResults >= fetchDepth) {
-      core.warning("Query has more results, but reached number of max results configured via fetch-depth")
-      break
-    }
-
-    endCursor = pageInfo.endCursor
-    if (!endCursor) {
-      core.warning("pageInfo.hasNextPage is true, but endCursor is missing; stopping pagination to avoid infinite loop")
-      break
-    }
-  }
-
-  return undefined
-}
-
-export async function getAlert (name: string, version: string, directory: string, client: InstanceType<typeof GitHub>, context: Context, fetchDepth: number = 0): Promise<dependencyAlert> {
-  const findFn = createFindAlertFunction(name, version, directory)
-
-  const repoAlert = await fetchAndFilterVulnerabilityAlerts(client, context.repo.owner, context.repo.repo, fetchDepth, findFn)
-
-  if (repoAlert) {
-    core.debug(`Found matching vulnerability alert`)
-    return {
-      alertState: repoAlert?.state ?? '',
-      ghsaId: repoAlert?.securityAdvisory.ghsaId  ?? '',
-      cvss: repoAlert?.securityAdvisory.cvss.score ?? 0
-    }
-  }
-
-  core.debug(`Did not find matching vulnerability alert`)
-  return {
-    alertState: '',
-    ghsaId: '',
-    cvss: 0,
+    core.debug('Did not find matching vulnerability alert')
+    return { alertState: '', ghsaId: '', cvss: 0 }
   }
 }
 
