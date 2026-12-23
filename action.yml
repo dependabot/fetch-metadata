@@ -4,6 +4,10 @@ branding:
   icon: 'search'
   color: 'blue'
 inputs:
+  change-lookup:
+    type: boolean
+    description: 'Include a preview of first added lines in the PR comparison'
+    default: false
   alert-lookup:
     type: boolean
     description: 'If true, then populate the `alert-state`, `ghsa-id` and `cvss` outputs'
@@ -22,6 +26,8 @@ inputs:
     description: 'If true, the action will not validate the user or the commit verification status'
     default: false
 outputs:
+  change-locations-json:
+    description: 'First added line per file for up to 50 files when change-lookup is enabled'
   dependency-names:
     description: 'A comma-separated list of all package names updated.'
   dependency-type:

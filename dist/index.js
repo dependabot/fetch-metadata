@@ -27704,6 +27704,60 @@ __export(main_exports, {
 });
 module.exports = __toCommonJS(main_exports);
 
+// node_modules/@mattbusel/throng-review/coordinates.mjs
+function* patchCoordinates(patch) {
+  if (typeof patch !== "string") throw new TypeError("expected a file patch");
+  let left = 0, right = 0, oldLine = 0, newLine = 0;
+  let cursor = 0;
+  while (cursor < patch.length) {
+    const end = patch.indexOf("\n", cursor);
+    const row = patch.slice(cursor, end === -1 ? patch.length : end).replace(/\r$/, "");
+    cursor = end === -1 ? patch.length : end + 1;
+    if (row.startsWith("@@")) {
+      left = right = 0;
+      const h = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(row);
+      if (!h) continue;
+      oldLine = Number(h[1]);
+      newLine = Number(h[3]);
+      left = Number(h[2] ?? 1);
+      right = Number(h[4] ?? 1);
+      if (left && !oldLine || right && !newLine || !Number.isSafeInteger(oldLine + left) || !Number.isSafeInteger(newLine + right)) {
+        left = right = 0;
+      }
+      continue;
+    }
+    if (!left && !right || row.startsWith("\\")) continue;
+    if (row.startsWith("+") && right) {
+      right--;
+      yield { type: "added", oldLine: null, newLine: newLine++ };
+    } else if (row.startsWith("-") && left) {
+      left--;
+      yield { type: "removed", oldLine: oldLine++, newLine: null };
+    } else if ((row.startsWith(" ") || row === "") && left && right) {
+      left--;
+      right--;
+      yield { type: "context", oldLine: oldLine++, newLine: newLine++ };
+    } else {
+      left = right = 0;
+    }
+  }
+}
+
+// src/dependabot/change_locations.ts
+function changeLocations(files) {
+  const locations = [];
+  for (const file of files) {
+    if (!file.patch) continue;
+    for (const row of patchCoordinates(file.patch)) {
+      if (row.type !== "added") continue;
+      locations.push({ path: file.filename, line: row.newLine });
+      break;
+    }
+    if (locations.length === 50) break;
+  }
+  return locations;
+}
+
 // node_modules/@actions/core/lib/command.js
 var os = __toESM(require("os"), 1);
 
@@ -32292,6 +32346,16 @@ async function run() {
       info("Parsing Dependabot metadata");
       const updatedDependencies = await parse3(commitMessage, body, branchNames.headName, branchNames.baseName, alertLookup, scoreLookup, title);
       if (updatedDependencies.length > 0) {
+        if (getBooleanInput("change-lookup")) {
+          const pr = context2.payload.pull_request;
+          if (!pr?.base?.sha || !pr.head?.sha) throw new Error("Missing comparison SHAs for change-lookup");
+          const { data } = await githubClient.rest.repos.compareCommitsWithBasehead({
+            ...context2.repo,
+            basehead: `${pr.base.sha}...${pr.head.sha}`,
+            per_page: 1
+          });
+          setOutput("change-locations-json", changeLocations(data.files ?? []));
+        }
         set(updatedDependencies);
       } else {
         setFailed("PR does not contain metadata, nothing to do.");
